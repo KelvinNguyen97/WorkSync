@@ -77,6 +77,10 @@ server and no account. Your data stays on your PC.
   PC in after checking a 6-digit code. Everything in the folder is encrypted.
 - Assign tasks to members, get notices when you are assigned or mentioned, and
   see who is online.
+- Share a project's notes with a switch on the note. A deleted ticket goes to
+  the project's **Trash** for 30 days, for everyone. When you and someone else
+  changed the same thing while one of you was offline, WorkSync asks which to
+  keep.
 
 **Translation and summaries with AI, without an API key**
 
@@ -113,6 +117,12 @@ server and no account. Your data stays on your PC.
   personal to-do removes it, with Undo.
 - **Notes**: notes on their own or attached to a project, with tags,
   favorites, search and clickable links. They save as you type.
+- **Recipes**: AI requests you write once and fill in each time, such as
+  "correct this paragraph and translate it" or "reply to this customer email".
+  Describe what you want and the AI writes the recipe for you; blanks remember
+  their last value or fill from a linked ticket, and each part of the answer
+  has its own Copy. A recipe is personal or belongs to a project, and works
+  with Copy for AI too.
 - **Catalog**: the apps, files and folders you open often. On Windows it also
   finds files on your PC with [Everything](https://www.voidtools.com/), and a
   shortcut (Ctrl+Shift+F by default) opens a quick-search box from any app.
@@ -348,6 +358,8 @@ A few conventions:
   merged.
 - **AI providers are new.** Codex's background mode hasn't been tried with a
   real sign-in yet. Release import still uses Copy instructions for AI.
+- **Recipes stay on your PC.** They aren't shared in workspaces or exported
+  with a project yet.
 
 ## License
 
