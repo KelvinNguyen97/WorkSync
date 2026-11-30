@@ -46,6 +46,7 @@ export class Recipes {
       projectId: r.project_id == null ? null : str(r.project_id),
       name: str(r.name),
       description: str(r.description),
+      requirement: str(r.requirement),
       instructions: str(r.instructions),
       blanks: json<Blank[]>(r.blanks, []),
       sections: json<string[]>(r.sections, []),
@@ -105,6 +106,7 @@ export class Recipes {
       input.projectId ?? null,
       name,
       input.description.trim(),
+      (input.requirement ?? '').trim(),
       input.instructions,
       JSON.stringify(blanks),
       JSON.stringify(clean(input.sections)),
@@ -115,7 +117,7 @@ export class Recipes {
       this.get(id);
       this.db
         .prepare(
-          'UPDATE recipes SET project_id = ?, name = ?, description = ?, instructions = ?, blanks = ?, sections = ?, followups = ?, updated_at = ? WHERE id = ?',
+          'UPDATE recipes SET project_id = ?, name = ?, description = ?, requirement = ?, instructions = ?, blanks = ?, sections = ?, followups = ?, updated_at = ? WHERE id = ?',
         )
         .run(...(v as never[]), now, id);
       return this.get(id);
@@ -123,7 +125,7 @@ export class Recipes {
     const newId = randomUUID();
     this.db
       .prepare(
-        'INSERT INTO recipes (id, project_id, name, description, instructions, blanks, sections, followups, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO recipes (id, project_id, name, description, requirement, instructions, blanks, sections, followups, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(newId, ...(v as never[]), now, now);
     return this.get(newId);

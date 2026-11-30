@@ -711,6 +711,14 @@ export const ERRORS_JA: [string, string][] = [
   ['This recipe no longer exists.', 'このレシピはもうありません。'],
   ['A recipe needs a name.', 'レシピには名前が必要です。'],
   ['Choose pages from the list.', '一覧からページを選んでください。'],
+  [
+    'The AI’s answer had no recipe WorkSync could read. Try again, or write it yourself.',
+    'AI の回答に、WorkSync が読めるレシピがありませんでした。もう一度試すか、自分で書いてください。',
+  ],
+  [
+    'No recipe found in what you pasted. It should start with the line === RECIPE ===. Check that you copied the AI’s whole answer.',
+    '貼り付けた内容にレシピが見つかりません。=== RECIPE === の行で始まるはずです。AI の回答全体をコピーしたか確認してください。',
+  ],
 ];
 
 /** Parts that fill {0}… and have their own Japanese, such as where to choose instead. */

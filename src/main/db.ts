@@ -536,6 +536,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX recipe_runs_recipe ON recipe_runs(recipe_id, at);
   `,
+  // 28: what a recipe is for, kept to make or update it with AI (doc 12, 12)
+  `
+  ALTER TABLE recipes ADD COLUMN requirement TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

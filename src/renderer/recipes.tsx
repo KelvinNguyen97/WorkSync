@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { RecipeAnswer, RecipeAsk, RecipeLinkable } from '../shared/ipc';
+import type {
+  RecipeAnswer,
+  RecipeAsk,
+  RecipeDraft,
+  RecipeDraftAsk,
+  RecipeLinkable,
+} from '../shared/ipc';
 import { translateMessage } from '../shared/i18n';
 import {
   DEFAULT_FOLLOWUPS,
@@ -15,8 +21,11 @@ import {
   type BlankKind,
   type FillFrom,
   type Recipe,
+  type RecipeInput,
   type RecipeLink,
   type RecipeRun,
+  mergeDraft,
+  type DraftChanges,
 } from '../shared/recipes';
 import { AiNotWorking, openAiSettings, useAi } from './aiActions';
 import { useApp } from './appState';
@@ -82,7 +91,13 @@ export function RecipesView({
   const [list, setList] = useState<Recipe[] | null>(null);
   const [scope, setScope] = useState<'any' | 'none' | string>('any');
   const [sel, setSel] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
+  const [editing, setEditing] = useState<{
+    recipe: Recipe | null;
+    /** A recipe the AI just wrote, to check before saving. */
+    start?: RecipeDraft;
+    projectId?: string | null;
+  } | null>(null);
+  const [creating, setCreating] = useState(false);
   const inProject = projectId ? project(projectId) : null;
 
   const load = async () => {
@@ -143,7 +158,7 @@ export function RecipesView({
                     )}
               </div>
             </div>
-            <button className="btn primary" onClick={() => setEditing('new')}>
+            <button className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="plus" />
               {inProject ? tr('New recipe in this project') : tr('New recipe')}
             </button>
@@ -206,7 +221,7 @@ export function RecipesView({
             <RecipeRunner
               key={cur.id}
               recipe={cur}
-              onEdit={() => setEditing(cur)}
+              onEdit={() => setEditing({ recipe: cur })}
               ai={ai}
               onRemembered={() => void load()}
             />
@@ -217,11 +232,31 @@ export function RecipesView({
           )}
         </section>
       </div>
-      {editing && (
-        <RecipeEditor
-          recipe={editing === 'new' ? null : editing}
+      {creating && (
+        <CreateRecipe
           projectId={
             projectId ?? (scope !== 'any' && scope !== 'none' ? scope : null)
+          }
+          onClose={() => setCreating(false)}
+          onReady={(start, pid) => {
+            setCreating(false);
+            setEditing({ recipe: null, start, projectId: pid });
+          }}
+          onManual={(pid) => {
+            setCreating(false);
+            setEditing({ recipe: null, projectId: pid });
+          }}
+        />
+      )}
+      {editing && (
+        <RecipeEditor
+          recipe={editing.recipe}
+          start={editing.start}
+          projectId={
+            editing.projectId !== undefined
+              ? editing.projectId
+              : (projectId ??
+                (scope !== 'any' && scope !== 'none' ? scope : null))
           }
           onClose={() => setEditing(null)}
           onSaved={(r) => void saved(r)}
@@ -842,29 +877,44 @@ function LinkPicker({
 /** Adds or changes a recipe. */
 function RecipeEditor({
   recipe,
+  start,
   projectId,
   onClose,
   onSaved,
   onDeleted,
 }: {
   recipe: Recipe | null;
+  /** A recipe the AI just wrote from a description. */
+  start?: RecipeDraft;
   projectId: string | null;
   onClose: () => void;
   onSaved: (r: Recipe) => void;
   onDeleted: () => Promise<void>;
 }) {
   const { attempt, projects, toast } = useApp();
-  const [name, setName] = useState(recipe?.name ?? '');
+  const ai = useAi();
+  const from = start ?? recipe;
+  const [name, setName] = useState(from?.name ?? '');
   const [pid, setPid] = useState<string | null>(
     recipe ? recipe.projectId : projectId,
   );
-  const [description, setDescription] = useState(recipe?.description ?? '');
-  const [instructions, setInstructions] = useState(recipe?.instructions ?? '');
-  const [blanks, setBlanks] = useState<Blank[]>(recipe?.blanks ?? []);
-  const [sections, setSections] = useState((recipe?.sections ?? []).join('\n'));
-  const [followups, setFollowups] = useState(
-    (recipe?.followups ?? DEFAULT_FOLLOWUPS).join('\n'),
+  const [description, setDescription] = useState(from?.description ?? '');
+  // A starter's description shows in the app language until it is changed.
+  const [requirement, setRequirement] = useState(
+    from?.requirement ? tr(from.requirement) : '',
   );
+  const [instructions, setInstructions] = useState(from?.instructions ?? '');
+  const [blanks, setBlanks] = useState<Blank[]>(from?.blanks ?? []);
+  const [sections, setSections] = useState((from?.sections ?? []).join('\n'));
+  const [followups, setFollowups] = useState(
+    (from?.followups ?? DEFAULT_FOLLOWUPS).join('\n'),
+  );
+  /** After Update with AI: what changed, and the editor as it was, for Undo. */
+  const [changes, setChanges] = useState<DraftChanges | null>(null);
+  const [before, setBefore] = useState<RecipeInput | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pasting, setPasting] = useState<string | null>(null);
+  const [pasted, setPasted] = useState('');
   const live = syncBlanks(instructions, blanks);
   const setBlank = (key: string, patch: Partial<Blank>) =>
     setBlanks(live.map((b) => (b.key === key ? { ...b, ...patch } : b)));
@@ -873,10 +923,11 @@ function RecipeEditor({
       .split('\n')
       .map((x) => x.trim())
       .filter(Boolean);
-  const input = {
+  const input: RecipeInput = {
     projectId: pid,
     name,
     description,
+    requirement,
     instructions,
     blanks: live,
     sections: lines(sections),
@@ -892,6 +943,71 @@ function RecipeEditor({
       window.worksync.saveRecipe(input, recipe?.id),
     );
     if (r) onSaved(r);
+  };
+
+  /** Puts a recipe into the editor's fields. */
+  const fill = (r: RecipeInput) => {
+    setName(r.name);
+    setDescription(r.description);
+    setRequirement(r.requirement);
+    setInstructions(r.instructions);
+    setBlanks(r.blanks);
+    setSections(r.sections.join('\n'));
+    setFollowups(r.followups.join('\n'));
+  };
+  /** An update the AI wrote, laid over the recipe as it is now. */
+  const takeDraft = (d: RecipeDraft) => {
+    const has = instructions.trim() !== '';
+    if (!has) {
+      fill({ ...d, projectId: pid });
+      setChanges(null);
+      return;
+    }
+    const m = mergeDraft(input, d);
+    setBefore(input);
+    fill(m.recipe);
+    setChanges(m.changes);
+  };
+  const draftAsk = (): RecipeDraftAsk => ({
+    requirement,
+    current: instructions.trim() ? input : null,
+    labels: uiLanguage() === 'ja' ? 'Japanese' : 'English',
+  });
+  const updateWithAi = async () => {
+    setBusy(true);
+    try {
+      takeDraft(await window.worksync.draftRecipe(draftAsk()));
+      setPasting(null);
+    } catch (e) {
+      draftFailed(e, toast);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copyForAi = async () => {
+    const req = await attempt(() =>
+      window.worksync.recipeDraftRequest(draftAsk()),
+    );
+    if (req === undefined) return;
+    await attempt(() => window.worksync.copyText(req));
+    setPasting(req);
+    setPasted('');
+    toast(
+      tr(
+        'Request copied. Paste it into any AI chat, then paste its whole answer here.',
+      ),
+    );
+  };
+  const readPasted = async () => {
+    const d = await attempt(() => window.worksync.readRecipeDraft(pasted));
+    if (!d) return;
+    takeDraft(d);
+    setPasting(null);
+  };
+  const undoUpdate = () => {
+    if (before) fill(before);
+    setBefore(null);
+    setChanges(null);
   };
   const duplicate = async () => {
     const r = await attempt(() =>
@@ -962,6 +1078,108 @@ function RecipeEditor({
     >
       <div className="rc-edit">
         <div className="form rc-edit-main">
+          {start && !changes && (
+            <p className="rc-banner">
+              {tr(
+                'Made from your description. Check it, change anything you like, then Save. Nothing is saved yet.',
+              )}
+            </p>
+          )}
+          {changes && (
+            <p className="rc-banner">
+              <span className="grow">
+                {tr(
+                  'Updated from your description. Blanks you had keep their settings and remembered values. Check, then Save.',
+                )}
+              </span>
+              <button className="btn sm" onClick={undoUpdate}>
+                {tr('Undo the update')}
+              </button>
+            </p>
+          )}
+          <label className="rc-req">
+            <span className="rc-label">
+              <b>{tr('What this recipe is for')}</b>
+              {start && (
+                <span className="rc-tag t">{tr('polished by the AI')}</span>
+              )}
+            </span>
+            <textarea
+              className="inp"
+              rows={3}
+              value={requirement}
+              onChange={(e) => setRequirement(e.target.value)}
+              placeholder={tr(
+                'Describe what you want in your own words, then let the AI write or update the recipe.',
+              )}
+            />
+            {start && (
+              <small className="muted">
+                {tr(
+                  'Only the wording was improved: everything you asked for is kept, nothing added. Change it if it doesn’t say what you meant.',
+                )}
+              </small>
+            )}
+          </label>
+          <div className="rc-actions">
+            {ai.usable ? (
+              <button
+                className="btn primary sm"
+                disabled={!requirement.trim() || busy || ai.busy}
+                onClick={() => void updateWithAi()}
+              >
+                {busy ? (
+                  <span className="ai-spin" aria-hidden="true" />
+                ) : (
+                  <Icon name="spark" />
+                )}
+                {instructions.trim()
+                  ? tr('Update with AI')
+                  : tr('Create with AI')}
+              </button>
+            ) : (
+              <AiNotWorking />
+            )}
+            <button
+              className="btn sm"
+              disabled={!requirement.trim()}
+              onClick={() => void copyForAi()}
+            >
+              <Icon name="copy" />
+              {tr('Copy for AI')}
+            </button>
+          </div>
+          {pasting !== null && (
+            <div className="rc-paste">
+              <label className="form-inline">
+                {tr('The AI’s answer')}
+                <textarea
+                  className="inp mono"
+                  rows={6}
+                  value={pasted}
+                  autoFocus
+                  onChange={(e) => setPasted(e.target.value)}
+                />
+              </label>
+              <div className="rc-actions">
+                <button
+                  className="btn primary sm"
+                  disabled={!pasted.trim()}
+                  onClick={() => void readPasted()}
+                >
+                  {tr('Use this answer')}
+                </button>
+                <button
+                  className="btn sm"
+                  onClick={() =>
+                    void attempt(() => window.worksync.copyText(pasting))
+                  }
+                >
+                  {tr('Copy the request again')}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="two">
             <label>
               {tr('Name')}
@@ -998,7 +1216,12 @@ function RecipeEditor({
             />
           </label>
           <label>
-            {tr('Instructions for the AI')}
+            <span className="rc-label">
+              {tr('Instructions for the AI')}
+              {changes?.instructions && (
+                <span className="rc-tag n">{tr('changed')}</span>
+              )}
+            </span>
             <textarea
               className="inp mono"
               rows={9}
@@ -1033,7 +1256,12 @@ function RecipeEditor({
                   <tbody>
                     {live.map((b) => (
                       <tr key={b.key}>
-                        <td className="mono">{brace(b.key)}</td>
+                        <td className="mono">
+                          {brace(b.key)}
+                          {changes?.newBlanks.includes(b.key) && (
+                            <span className="rc-tag n">{tr('new')}</span>
+                          )}
+                        </td>
                         <td>
                           <input
                             className="inp"
@@ -1155,9 +1383,11 @@ function RecipeEditor({
                 placeholder={tr('Corrected\nTranslation')}
               />
               <small className="muted">
-                {tr(
-                  'Each section gets its own Copy. None: the whole answer, with one Copy.',
-                )}
+                {changes?.newSections.length
+                  ? tr('New: {list}', { list: changes.newSections.join(', ') })
+                  : tr(
+                      'Each section gets its own Copy. None: the whole answer, with one Copy.',
+                    )}
               </small>
             </label>
             <label>
@@ -1185,6 +1415,201 @@ function RecipeEditor({
             )}
           </small>
         </aside>
+      </div>
+    </Modal>
+  );
+}
+
+/** Tells why making a recipe failed; a provider that stopped working offers Settings. */
+function draftFailed(
+  e: unknown,
+  toast: ReturnType<typeof useApp>['toast'],
+): void {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (msg === 'Cancelled.') toast(tr('Cancelled.'));
+  else if (msg.startsWith('The AI’s answer had no recipe'))
+    toast(translateMessage(uiLanguage(), msg), undefined, true);
+  else
+    toast(
+      `${translateMessage(uiLanguage(), msg)} ${tr('Until it works again, use Copy for AI.')}`,
+      { label: 'Open settings', run: openAiSettings },
+      true,
+    );
+}
+
+const EXAMPLES = [
+  'Correct my paragraph and translate it into Japanese',
+  'Turn meeting notes into decisions and action items',
+  'A weekly status email to the customer from my notes',
+];
+
+/** New recipe: describe what you want; the AI writes the recipe for you to check. */
+function CreateRecipe({
+  projectId,
+  onClose,
+  onReady,
+  onManual,
+}: {
+  projectId: string | null;
+  onClose: () => void;
+  onReady: (draft: RecipeDraft, projectId: string | null) => void;
+  onManual: (projectId: string | null) => void;
+}) {
+  const { attempt, projects, toast } = useApp();
+  const ai = useAi();
+  const [text, setText] = useState('');
+  const [pid, setPid] = useState<string | null>(projectId);
+  const [busy, setBusy] = useState(false);
+  const [pasting, setPasting] = useState<string | null>(null);
+  const [pasted, setPasted] = useState('');
+  const ask = (): RecipeDraftAsk => ({
+    requirement: text,
+    current: null,
+    labels: uiLanguage() === 'ja' ? 'Japanese' : 'English',
+  });
+  const create = async () => {
+    setBusy(true);
+    try {
+      onReady(await window.worksync.draftRecipe(ask()), pid);
+    } catch (e) {
+      draftFailed(e, toast);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async () => {
+    const req = await attempt(() => window.worksync.recipeDraftRequest(ask()));
+    if (req === undefined) return;
+    await attempt(() => window.worksync.copyText(req));
+    setPasting(req);
+    toast(
+      tr(
+        'Request copied. Paste it into any AI chat, then paste its whole answer here.',
+      ),
+    );
+  };
+  const make = async () => {
+    const d = await attempt(() => window.worksync.readRecipeDraft(pasted));
+    if (d) onReady(d, pid);
+  };
+  return (
+    <Modal
+      title={tr('New recipe')}
+      subtitle={tr(
+        'Describe what you want in your own words. The AI turns it into a recipe for you to check.',
+      )}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="linkbtn" onClick={() => onManual(pid)}>
+            {tr('Write it myself')}
+          </button>
+          <span className="grow" />
+          <button className="btn" onClick={onClose}>
+            {tr('Cancel')}
+          </button>
+          {ai.usable && (
+            <button
+              className="btn primary"
+              disabled={!text.trim() || busy || ai.busy}
+              onClick={() => void create()}
+            >
+              {busy ? (
+                <span className="ai-spin" aria-hidden="true" />
+              ) : (
+                <Icon name="spark" />
+              )}
+              {busy ? tr('Writing the recipe…') : tr('Create with AI')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="form">
+        <label>
+          <b>{tr('What do you want?')}</b>
+          <textarea
+            className="inp"
+            rows={5}
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={tr(
+              'For example: forward a customer’s message to our vendor in English, keep all dates and numbers, and tell me what was unclear.',
+            )}
+          />
+        </label>
+        <div className="rc-follow">
+          <span className="muted">{tr('Examples:')}</span>
+          {EXAMPLES.map((x) => (
+            <button key={x} className="rc-chip" onClick={() => setText(tr(x))}>
+              {tr(x)}
+            </button>
+          ))}
+        </div>
+        <label>
+          {tr('Project')}
+          <select
+            className="inp"
+            value={pid ?? ''}
+            onChange={(e) => setPid(e.target.value || null)}
+          >
+            <option value="">
+              {tr('No project (personal, usable anywhere)')}
+            </option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="rc-actions">
+          {!ai.usable && <AiNotWorking />}
+          <button
+            className={`btn ${ai.usable ? '' : 'primary'}`}
+            disabled={!text.trim()}
+            onClick={() => void copy()}
+          >
+            <Icon name="copy" />
+            {tr('Copy for AI')}
+          </button>
+          <span className="muted rc-note">
+            {tr(
+              'Only your description is sent. Nothing is saved until you press Save.',
+            )}
+          </span>
+        </div>
+        {pasting !== null && (
+          <div className="rc-paste">
+            <label className="form-inline">
+              {tr('The AI’s answer')}
+              <textarea
+                className="inp mono"
+                rows={8}
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+              />
+            </label>
+            <div className="rc-actions">
+              <button
+                className="btn primary"
+                disabled={!pasted.trim()}
+                onClick={() => void make()}
+              >
+                {tr('Make the recipe')}
+              </button>
+              <button
+                className="btn sm"
+                onClick={() =>
+                  void attempt(() => window.worksync.copyText(pasting))
+                }
+              >
+                {tr('Copy the request again')}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </Modal>
   );

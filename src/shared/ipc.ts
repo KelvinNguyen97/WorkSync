@@ -35,6 +35,17 @@ import type {
   RecipeRun,
 } from './recipes';
 
+/** A recipe the AI wrote, not saved yet. */
+export type RecipeDraft = Omit<RecipeInput, 'projectId'>;
+
+/** Asking the AI to write a recipe, or to update one after its description changed. */
+export interface RecipeDraftAsk {
+  requirement: string;
+  current: RecipeInput | null;
+  /** The language blank labels are written in: the app's. */
+  labels: string;
+}
+
 /** One run of a recipe, or a follow-up to the answer shown. */
 export interface RecipeAsk {
   recipeId: string;
@@ -369,6 +380,12 @@ export interface WorkSyncApi {
   pasteRecipeAnswer(
     ask: RecipeAsk & { request: string; answer: string },
   ): Promise<RecipeAnswer>;
+  /** The request that asks an AI to write (or update) a recipe, for Copy for AI. */
+  recipeDraftRequest(ask: RecipeDraftAsk): Promise<string>;
+  /** Asks the AI provider to write (or update) a recipe. Nothing is saved. */
+  draftRecipe(ask: RecipeDraftAsk): Promise<RecipeDraft>;
+  /** Reads a recipe pasted from an AI chat. Nothing is saved. */
+  readRecipeDraft(answer: string): Promise<RecipeDraft>;
   /** Called when the AI's status or progress changes. */
   onAiChanged(listener: (state: AiState) => void): () => void;
   lastImport(projectId: string): Promise<ImportSummary | null>;
@@ -833,6 +850,9 @@ export const API_METHODS = [
   'recipeRequest',
   'runRecipe',
   'pasteRecipeAnswer',
+  'recipeDraftRequest',
+  'draftRecipe',
+  'readRecipeDraft',
   'lastImport',
   'choosePublishFolder',
   'setPublishNotes',

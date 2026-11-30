@@ -2122,4 +2122,44 @@ export const JA: Record<string, string> = {
   'Their email': '相手のメール',
   'What I want to say': '伝えたいこと',
   'Search recipes: name or description': 'レシピを検索：名前、説明',
+  'Made from your description. Check it, change anything you like, then Save. Nothing is saved yet.':
+    '説明から作成しました。確認し、必要なら変更してから保存してください。まだ保存されていません。',
+  'Updated from your description. Blanks you had keep their settings and remembered values. Check, then Save.':
+    '説明に合わせて更新しました。既存の空欄は設定と前回の値をそのまま保っています。確認してから保存してください。',
+  'Undo the update': '更新を元に戻す',
+  'What this recipe is for': 'このレシピの目的',
+  'polished by the AI': 'AI が整えた文',
+  'Describe what you want in your own words, then let the AI write or update the recipe.':
+    'したいことを自分の言葉で書き、AI にレシピを作成・更新させます。',
+  'Only the wording was improved: everything you asked for is kept, nothing added. Change it if it doesn’t say what you meant.':
+    '言い回しだけを整えました。頼んだことはすべて残り、何も足していません。意図と違う場合は直してください。',
+  'Update with AI': 'AI で更新',
+  'Create with AI': 'AI で作成',
+  'Use this answer': 'この回答を使う',
+  changed: '変更',
+  new: '新規',
+  'New: {list}': '新規：{list}',
+  'Describe what you want in your own words. The AI turns it into a recipe for you to check.':
+    'したいことを自分の言葉で書いてください。AI がレシピにし、確認してから保存できます。',
+  'Write it myself': '自分で書く',
+  'Writing the recipe…': 'レシピを作成中…',
+  'What do you want?': '何をしたいですか？',
+  'For example: forward a customer’s message to our vendor in English, keep all dates and numbers, and tell me what was unclear.':
+    '例：お客様のメッセージを英語でベンダーに伝える。日付と数字はすべてそのままにし、分かりにくかった点も教えてほしい。',
+  'Examples:': '例：',
+  'Only your description is sent. Nothing is saved until you press Save.':
+    '送るのは説明だけです。保存を押すまで何も保存されません。',
+  'Make the recipe': 'レシピにする',
+  'Correct my paragraph and translate it into Japanese':
+    '文章を添削して日本語に翻訳する',
+  'Turn meeting notes into decisions and action items':
+    '会議メモを決定事項とアクションに整理する',
+  'A weekly status email to the customer from my notes':
+    'メモからお客様への週次報告メールを作る',
+  'I stand between a customer and a vendor. Rewrite a message from one side for the other, in the language and tone they expect, keeping every fact, date and number, and tell me what was unclear or what you changed.':
+    'お客様とベンダーの間に立っています。一方からのメッセージを、相手が期待する言語と口調で書き直し、事実・日付・数字はすべてそのままにし、分かりにくかった点や変えた点も教えてほしい。',
+  'Correct the grammar and wording of a paragraph without changing its meaning, translate it into a language I choose, and list the main corrections.':
+    '文章の意味を変えずに文法と言い回しを直し、選んだ言語に翻訳し、主な修正点を挙げてほしい。',
+  "Suggest a reply to a customer's email, in the language of their email and in the tone I choose, making the points I want to make, and tell me which of their questions my points leave open.":
+    'お客様のメールへの返信案を、相手のメールの言語と選んだ口調で、伝えたい点を入れて作り、答えていない質問も教えてほしい。',
 };

@@ -30,6 +30,7 @@ const input = (o: Partial<RecipeInput> = {}): RecipeInput => ({
   projectId: null,
   name: 'Mine',
   description: '',
+  requirement: '',
   instructions: 'Say {{what}} to {{who}}',
   blanks: [],
   sections: [],

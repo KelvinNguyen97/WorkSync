@@ -6338,3 +6338,26 @@ button.wk-st:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.rc-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(242, 181, 43, 0.45);
+  background: rgba(242, 181, 43, 0.1);
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rc-req textarea {
+  resize: vertical;
+  line-height: 1.55;
+  border-color: rgb(var(--acc) / 0.45);
+}
+.rc-tag.n {
+  background: rgba(242, 181, 43, 0.16);
+  color: var(--high-ink);
+  margin-left: 6px;
+}

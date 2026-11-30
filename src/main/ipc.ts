@@ -37,8 +37,11 @@ import { Discussions } from './discussions';
 import { AiService } from './aiService';
 import { Recipes } from './recipes';
 import {
+  DRAFT_REMINDER,
   SECTIONS_REMINDER,
   buildRequest,
+  draftRequest,
+  readDraft,
   followUpRequest,
   readRecipeAnswer,
 } from '../shared/recipes';
@@ -1585,6 +1588,31 @@ const handlers: Omit<
     if (!readRecipeAnswer(answer, r.sections).ok)
       ({ answer, provider } = await needAi().ask(request + SECTIONS_REMINDER));
     return keepRecipeRun(a, request, answer, provider);
+  },
+  recipeDraftRequest: async (a) =>
+    draftRequest(a.requirement, a.current, a.labels),
+  draftRecipe: async (a) => {
+    const request = draftRequest(a.requirement, a.current, a.labels);
+    let { answer } = await needAi().ask(request);
+    let draft = readDraft(answer);
+    // Not in the format: asked once more, with a reminder.
+    if (!draft) {
+      ({ answer } = await needAi().ask(request + DRAFT_REMINDER));
+      draft = readDraft(answer);
+    }
+    if (!draft)
+      throw new Error(
+        'The AI’s answer had no recipe WorkSync could read. Try again, or write it yourself.',
+      );
+    return draft;
+  },
+  readRecipeDraft: async (answer) => {
+    const draft = readDraft(answer);
+    if (!draft)
+      throw new Error(
+        'No recipe found in what you pasted. It should start with the line === RECIPE ===. Check that you copied the AI’s whole answer.',
+      );
+    return draft;
   },
   pasteRecipeAnswer: async (a) =>
     keepRecipeRun(a, a.request, a.answer, 'Copy for AI'),
