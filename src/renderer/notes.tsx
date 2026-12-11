@@ -705,8 +705,17 @@ function TextPiece({
   const fit = () => {
     const el = own.current;
     if (!el) return;
+    // Measuring collapses the box for a moment, which shortens what scrolls
+    // around it; without this the view jumps and the line being typed ends
+    // at the bottom. The scroll positions are put back once it has its height.
+    const kept: [Element, number][] = [];
+    for (let p = el.parentElement; p; p = p.parentElement)
+      if (p.scrollTop) kept.push([p, p.scrollTop]);
+    const page = document.scrollingElement;
+    if (page?.scrollTop) kept.push([page, page.scrollTop]);
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
+    for (const [p, top] of kept) if (p.scrollTop !== top) p.scrollTop = top;
   };
   useLayoutEffect(fit, [value]);
   useEffect(() => {
